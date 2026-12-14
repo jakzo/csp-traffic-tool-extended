@@ -44,8 +44,8 @@ function LaneCursor:advance(speedKmh, dt)
   local lane = self.lane
   local point = self.point
   local edgeCubic = self.edgeCubic
-  self.edgePos = self.edgePos + (speedKmh / 3.6) * dt * edgeCubic.edgeLengthInv
-  if self.edgePos > 1 then
+  self.edgePos = self.edgePos + (speedKmh / 3.6) * edgeCubic.edgeLengthInv * dt
+  while self.edgePos > 1 do
     point = point + 1
     if lane.loop then
       if point > lane.size then
@@ -75,9 +75,8 @@ end
 function LaneCursor:syncPos(pos)
   self.point, self.edgePos = self.lane:worldToPointEdgePos(pos)
   if self.point == 0 then
-    DebugShapes.pos = pos
-    error('Invalid state: ' ..
-    tostring(pos) .. ', lane=' .. tostring(self.lane) .. ', car=' .. tostring(self.driver:getCar()))
+    if DebugShapes then DebugShapes.pos = pos end
+    error('Invalid state: '..tostring(pos) .. ', lane=' .. tostring(self.lane) .. ', car=' .. tostring(self.driver:getCar()))
   end
 end
 
@@ -87,8 +86,7 @@ function LaneCursor:distanceToNextCar()
     if self.lane.loop then
       local lastCursor = self.lane.orderedCars[self.lane.orderedCars.length]
       if lastCursor.driver ~= self.driver then
-        return self.lane.totalDistance + lastCursor:rearDistance() - self.distance, lastCursor.driver:getCar(),
-            DistanceTags.LaneCursorLoopAround
+        return self.lane.totalDistance + lastCursor:rearDistance() - self.distance, lastCursor.driver:getCar(), DistanceTags.LaneCursorLoopAround
       else
         return 1e9, nil, DistanceTags.LaneCursorEmpty
       end

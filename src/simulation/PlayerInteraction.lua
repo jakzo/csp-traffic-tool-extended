@@ -7,7 +7,6 @@ function PlayerInteraction:initialize(index)
 end
 
 function PlayerInteraction:update()
-    self.car.aabbCenter.
 end
 
 return class.emmy(PlayerInteraction, PlayerInteraction.initialize)

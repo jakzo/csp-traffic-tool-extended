@@ -2,6 +2,13 @@ math.randomseed(1)
 jit.flush()
 ac.setLogSilent(true)
 
+if ac.load('newmode.traffic.active') then
+  function script.update(dt)
+    ui.textWrapped('Editing is not available in traffic mode, please restart in practice mode.')
+  end
+  return
+end
+
 local json = require('lib/json')
 local genericUtils = require('src/generic_utils')
 local dataFilename = ac.getTrackDataFilename('traffic.json')
@@ -33,7 +40,7 @@ local TrafficSimulation = require('TrafficSimulation')
 local TrafficConfig = require('TrafficConfig')
 local TrafficDebugLayers = require('TrafficDebugLayers')
 
-local simSettings = ac.storage {
+local simSettings = ac.storage{
   simulationSpeed = 1,
   clickToDelete = false,
   profileGC = false,
@@ -58,14 +65,11 @@ local function trafficRefresh()
   simTraffic, simBroken = nil, false
 end
 
-local text = 'hello world'
-
 local function trafficTab()
   ui.header('Simulation speed')
   ui.pushFont(ui.Font.Small)
 
-  local speed = refnumber(simSettings.simulationSpeed > 1 and 1 + (simSettings.simulationSpeed - 1) / 30 or
-  simSettings.simulationSpeed)
+  local speed = refnumber(simSettings.simulationSpeed > 1 and 1 + (simSettings.simulationSpeed - 1) / 30 or simSettings.simulationSpeed)
   if ui.slider('##simulationSpeed', speed, 0, 2, string.format('Speed: %.1f', simSettings.simulationSpeed)) then
     simSettings.simulationSpeed = speed.value > 1 and 1 + (speed.value - 1) * 30 or speed.value
   end
@@ -164,7 +168,7 @@ local function trafficTab()
   --   :weight(ui.DWriteFont.Weight.Bold)
   --   :style(ui.DWriteFont.Style.Normal)
   --   :stretch(ui.DWriteFont.Stretch.UltraExpanded)
-  -- ac.debug('MyFavouriteFont', MyFavouriteFont)
+  -- ac.debug('MyFavouriteFont', MyFavouriteFont)  
   -- ui.pushDWriteFont(MyFavouriteFont)  -- you could also just put font here, but if defined once and reused, it would generate less garbage for GC to clean up.
   -- ui.dwriteText('Hey there', 24, rgbm.colors.white)
   -- ui.popDWriteFont()
@@ -178,21 +182,30 @@ local function trafficTab()
 WAV_PITCH=extended-0\
 \
 [_SCRIPTING_PHYSICS]\
-ALLOW_TRACK_SCRIPTS=1\
-ALLOW_DISPLAY_SCRIPTS=1\
 ALLOW_NEW_MODE_SCRIPTS=1\
 ALLOW_TOOLS=1'
+    end
+
+    if ac.getLastError():match('Models are missing') then
+      errorMsg = 'Can’t run: models are missing. Download models and unpack `data` folder to “extension\\lua\\tools\\csp-traffic-tool”.'
+      solutionData = 'https://files.acstuff.ru/shared/IeBU/data.zip'
     end
 
     ui.setCursor(vec2(28, 60))
     ui.pushStyleVar(ui.StyleVar.ChildRounding, 8)
     ui.pushStyleColor(ui.StyleColor.ChildBg, rgbm(0.5, 0, 0, 1))
-    ui.childWindow('simErrorMsg', vec2(0, solutionData and 148 or 48), false, 0, function()
+    ui.childWindow('simErrorMsg', vec2(0, solutionData and 148 or 48), false, 0, function ()
       ui.offsetCursor(8)
-      ui.text(errorMsg)
+      ui.textWrapped(errorMsg, ui.availableSpaceX() - 8)
       if solutionData ~= nil then
         ui.offsetCursorX(8)
-        ui.copyable(solutionData)
+        if solutionData:startsWith('http') then
+          if ui.textHyperlink(solutionData) then
+            os.openURL(solutionData)
+          end
+        else
+          ui.copyable(solutionData)
+        end
       end
       ui.offsetCursorX(8)
       if ui.button('Restart') then
@@ -222,8 +235,44 @@ editor.tabs:insert(1, { name = simulationTabName, fn = trafficTab })
 -- end
 
 local sim = ac.getSim()
+local requiresDataInstall = #io.scanDir(__dirname..'/data', '*.json') == 0 ---@type boolean|string
+
+if requiresDataInstall then
+  ui.toast(ui.Icons.LoadingSpinner, 'Loading traffic data…###TrafficTool')
+  web.get('https://files.acstuff.ru/shared/TCKo/data.zip', function (err, response)
+    if response and response.body then
+      for _, e in ipairs(io.scanZip(response.body)) do
+        if e:startsWith('data/') and not e:find('/.', nil, true) then
+          local content = io.loadFromZip(response.body, e)
+          if content then
+            local fileDestination = __dirname..'/'..e
+            io.createFileDir(fileDestination)
+            io.save(fileDestination, content)
+          end
+        end
+      end
+      if #io.scanDir(__dirname..'/data', '*.json') == 0 then
+        requiresDataInstall = 'Data is damaged'
+      end
+    else
+      requiresDataInstall = err and tostring(err) or 'Data is missing'
+    end
+    if type(requiresDataInstall) == 'string' then
+      ui.toast(ui.Icons.Warning, 'Failed to install traffic data: '..requiresDataInstall..'###TrafficTool')
+    else
+      ac.broadcastSharedEvent('tools.TrafficTool.rescanCars')
+      setTimeout(function ()
+        requiresDataInstall = false
+      end)
+    end
+  end)
+end
 
 function script.simUpdate(dt)
+  if requiresDataInstall then
+    return
+  end
+
   if true then
     -- require('src/test/distance_between_cars')()
     -- require('src/test/perf_enum')()
@@ -276,6 +325,12 @@ function script.simUpdate(dt)
 end
 
 function script.update(dt)
+  if requiresDataInstall then
+    ui.drawLoadingSpinner(ui.windowSize() / 2 - 20, ui.windowSize() / 2 + 20)
+    return
+  end
+
+
   editor:doUI(dt)
 end
 
@@ -287,6 +342,10 @@ end
 DebugShapes = {}
 
 function script.draw3D()
+  if requiresDataInstall then
+    return
+  end
+
   if script.draw3DOverride then
     script.draw3DOverride()
   end
@@ -302,23 +361,24 @@ function script.draw3D()
     simDebugLayers:start()
     simTraffic:draw3D(simDebugLayers, simSettings.clickToDelete)
 
-    table.forEach(DebugShapes, function(item, key)
+    table.forEach(DebugShapes, function (item, key)
       ac.debug(key, item)
       render.debugCross(item, 2, rgbm(3, 0, 0, 1))
       render.debugText(item, key, rgbm(3, 0, 0, 1))
     end)
   end
+
 end
 
 -- Updating simulation and saving on change
 local refreshTimeout = nil
-editor.onChange:subscribe(function()
-  setTimeout(function()
+editor.onChange:subscribe(function ()
+  setTimeout(function ()
     io.save(dataFilename, json.encode(editor:serializeData()))
   end, 3, 'save')
 
   clearTimeout(refreshTimeout)
-  refreshTimeout = setTimeout(function()
+  refreshTimeout = setTimeout(function ()
     trafficRefresh()
   end, 0.5)
 end)

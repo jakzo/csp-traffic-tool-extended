@@ -11,7 +11,7 @@ local BezierCurveNormalized = class('BezierCurveNormalized', class.Pool)
 
 local _curve = BezierCurve(vec3(), vec3(), vec3(), vec3())
 local _points = Array.range(samples + 1, function() return { pos = vec3(), length = 0 } end)
-local _fnFindPoint = function(v, _, j) return j < v.length end
+local _fnFindPoint = function (v, _, j) return j < v.length end
 
 ---Copies values of vectors to its own points, so feel free to pass references.
 ---@param posFrom vec3 @Could be a reference.
@@ -22,8 +22,8 @@ local _fnFindPoint = function(v, _, j) return j < v.length end
 ---@param lenTo number
 ---@return BezierCurveNormalized
 function BezierCurveNormalized:initialize(posFrom, dirFrom, posTo, dirTo, lenFrom, lenTo)
-  if math.isNaN(dirFrom.x) then error('NaN in dirFrom') end
-  if math.isNaN(posTo.x) then error('NaN in posTo') end
+  if math.isnan(dirFrom.x) then error('Not-a-Number in dirFrom') end
+  if math.isnan(posTo.x) then error('Not-a-Number in posTo') end
 
   local curve = _curve
   _curve:set(posFrom, dirFrom, posTo, dirTo, lenFrom, lenTo)
@@ -57,7 +57,7 @@ function BezierCurveNormalized:initialize(posFrom, dirFrom, posTo, dirTo, lenFro
 
     local p1 = points[x]
     local p2 = points[x + 1]
-    if p1 == nil or p2 == nil then
+    if p1 == nil or p2 == nil then 
       ac.debug('Broken bezier: posFrom', posFrom)
       ac.debug('Broken bezier: dirFrom', dirFrom)
       ac.debug('Broken bezier: posTo', posTo)
